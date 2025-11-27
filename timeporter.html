@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TIME PORTER PRO</title>
+    
+    <!-- 1. TAILWIND CSS (Via CDN for instant styling) -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        neutral: {
+                            950: '#0a0a0a',
+                        }
+                    },
+                    animation: {
+                        'spin-slow': 'spin 10s linear infinite',
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Custom Scrollbar */
+        .custom-scrollbar::-webkit-scrollbar { width: 4px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: #171717; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #dc2626; border-radius: 2px; }
+        
+        /* Prose overrides for the dark theme */
+        .prose strong { color: #facc15; }
+    </style>
+
+    <!-- 2. REACT & BABEL (To run JSX in browser without build step) -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <!-- 3. IMPORT MAP (Tells browser where to find React modules) -->
+    <script type="importmap">
+    {
+      "imports": {
+        "react": "https://esm.sh/react@18.2.0",
+        "react-dom/client": "https://esm.sh/react-dom@18.2.0/client",
+        "lucide-react": "https://esm.sh/lucide-react@0.263.1"
+      }
+    }
+    </script>
+</head>
+<body class="bg-neutral-950 text-red-500 overflow-hidden">
+    <div id="root"></div>
+
+    <!-- 4. APPLICATION CODE -->
+    <script type="text/babel" data-type="module">
+        import React, { useState, useEffect, useRef } from 'react';
+        import { createRoot } from 'react-dom/client';
+        import { Globe, Calendar, Zap, Terminal, AlertTriangle, Target, ChevronDown, ChevronUp, Book, X, Camera, Map as MapIcon, RotateCcw, Loader2, Sparkles, Key } from 'lucide-react';
+
+        // --- Configuration & Constants ---
+        const MAP_IMAGE_URL = "https://upload.wikimedia.org/wikipedia/commons/thumb/8/83/Equirectangular_projection_SW.jpg/1280px-Equirectangular_projection_SW.jpg";
+
+        const PRESETS = [
+            { label: "The Great Dying (Permian)", year: -252000000, lat: 60.0, lng: 40.0 },
+            { label: "Chicxulub Impact", year: -66000000, lat: 21.20, lng: -89.50 },
+            { label: "Göbekli Tepe", year: -9500, lat: 37.22, lng: 38.92 },
+            { label: "Great Pyramid Completion", year: -2560, lat: 29.97, lng: 31.13 },
+            { label: "Code of Hammurabi", year: -1754, lat: 32.53, lng: 44.42 },
+            { label: "Eruption of Thera", year: -1600, lat: 36.40, lng: 25.40 },
+            { label: "Trojan War", year: -1180, lat: 39.95, lng: 26.24 },
+            { label: "Founding of Rome", year: -753, lat: 41.89, lng: 12.49 },
+            { label: "Battle of Thermopylae", year: -480, lat: 38.80, lng: 22.53 },
+            { label: "The Ides of March", year: -44, lat: 41.89, lng: 12.49 },
+            { label: "Pompeii Eruption", year: 79, lat: 40.75, lng: 14.48 },
+            { label: "Library of Alexandria", year: 200, lat: 31.20, lng: 29.91 },
+            { label: "Chichen Itza Height", year: 600, lat: 20.68, lng: -88.56 },
+            { label: "Viking Raid on Lindisfarne", year: 793, lat: 55.67, lng: -1.80 },
+            { label: "Angkor Wat Construction", year: 1150, lat: 13.41, lng: 103.86 },
+            { label: "Genghis Khan's Rise", year: 1206, lat: 47.91, lng: 106.91 },
+            { label: "Magna Carta Signing", year: 1215, lat: 51.44, lng: -0.55 },
+            { label: "Fall of Constantinople", year: 1453, lat: 41.00, lng: 28.97 },
+            { label: "Tenochtitlan", year: 1500, lat: 19.43, lng: -99.13 },
+            { label: "Edo Period Tokyo", year: 1700, lat: 35.67, lng: 139.65 },
+            { label: "Lisbon Earthquake", year: 1755, lat: 38.72, lng: -9.13 },
+            { label: "Signing Declaration of Independence", year: 1776, lat: 39.95, lng: -75.15 },
+            { label: "Storming of the Bastille", year: 1789, lat: 48.85, lng: 2.36 },
+            { label: "Battle of Waterloo", year: 1815, lat: 50.68, lng: 4.41 },
+            { label: "California Gold Rush", year: 1849, lat: 38.50, lng: -120.50 },
+            { label: "Krakatoa Eruption", year: 1883, lat: -6.10, lng: 105.42 },
+            { label: "Eiffel Tower Opening", year: 1889, lat: 48.85, lng: 2.29 },
+            { label: "Wright Brothers Flight", year: 1903, lat: 36.01, lng: -75.66 },
+            { label: "Sinking of Titanic", year: 1912, lat: 41.73, lng: -49.94 },
+            { label: "Christmas Truce (WWI)", year: 1914, lat: 50.70, lng: 2.90 },
+            { label: "Normandy Landings (D-Day)", year: 1944, lat: 49.33, lng: -0.53 },
+            { label: "Woodstock", year: 1969, lat: 41.70, lng: -74.88 },
+            { label: "Apollo 11 Launch", year: 1969, lat: 28.57, lng: -80.64 },
+            { label: "Fall of Berlin Wall", year: 1989, lat: 52.51, lng: 13.40 },
+            { label: "The Neo-London Floods", year: 2080, lat: 51.50, lng: -0.12 },
+            { label: "New Hong Kong Cyber-State", year: 2099, lat: 22.31, lng: 114.16 },
+            { label: "Antarctic Green-Zone", year: 2150, lat: -75.00, lng: 0.00 },
+            { label: "Martian Terraforming HQ", year: 2300, lat: 35.00, lng: -117.00 },
+            { label: "Great Reset", year: 3000, lat: 40.71, lng: -74.00 },
+        ];
+
+        // --- Auth Modal Component ---
+        const AuthModal = ({ onSave }) => {
+            const [key, setKey] = useState('');
+            return (
+                <div className="fixed inset-0 z-[100] bg-black flex items-center justify-center p-4">
+                    <div className="w-full max-w-md border-2 border-red-600 bg-neutral-900 p-6 shadow-[0_0_50px_rgba(220,38,38,0.2)]">
+                        <div className="flex items-center gap-3 mb-6">
+                            <Key className="w-8 h-8 text-yellow-500" />
+                            <h1 className="text-2xl font-black text-white italic tracking-tighter">TIME PORTER <span className="text-red-600">PRO</span></h1>
+                        </div>
+                        <p className="text-red-400 text-sm mb-4 font-mono">
+                            SECURITY CLEARANCE REQUIRED.<br/>
+                            ENTER GOOGLE API KEY TO ACTIVATE DISPLACEMENT UNIT.
+                        </p>
+                        <input 
+                            type="password" 
+                            value={key}
+                            onChange={(e) => setKey(e.target.value)}
+                            placeholder="Paste AIza... Key Here"
+                            className="w-full bg-black border border-red-800 text-white p-3 font-mono focus:outline-none focus:border-yellow-500 mb-4"
+                        />
+                        <button 
+                            onClick={() => key && onSave(key)}
+                            className="w-full py-3 bg-red-600 hover:bg-red-500 text-black font-black uppercase tracking-widest transition-all"
+                        >
+                            Initialize System
+                        </button>
+                        <p className="text-neutral-600 text-[10px] mt-4 text-center">
+                            Key is stored in browser memory only. Not sent to any 3rd party server.
+                        </p>
+                    </div>
+                </div>
+            );
+        };
+
+        // --- Tactical Map Component ---
+        const TacticalMap = ({ location, onLocationSelect }) => {
+            const mapRef = useRef(null);
+            const containerRef = useRef(null);
+
+            const handleMapClick = (e) => {
+                const img = mapRef.current;
+                if (!img) return;
+                const rect = img.getBoundingClientRect();
+                const naturalRatio = img.naturalWidth / img.naturalHeight;
+                const visibleRatio = rect.width / rect.height;
+
+                let renderedWidth, renderedHeight, offsetX, offsetY;
+
+                if (visibleRatio > naturalRatio) {
+                    renderedHeight = rect.height;
+                    renderedWidth = rect.height * naturalRatio;
+                    offsetX = (rect.width - renderedWidth) / 2;
+                    offsetY = 0;
+                } else {
+                    renderedWidth = rect.width;
+                    renderedHeight = rect.width / naturalRatio;
+                    offsetX = 0;
+                    offsetY = (rect.height - renderedHeight) / 2;
+                }
+
+                const clientX = e.clientX - rect.left - offsetX;
+                const clientY = e.clientY - rect.top - offsetY;
+
+                if (clientX >= 0 && clientX <= renderedWidth && clientY >= 0 && clientY <= renderedHeight) {
+                    const lng = (clientX / renderedWidth) * 360 - 180;
+                    const lat = 90 - (clientY / renderedHeight) * 180;
+                    onLocationSelect({ lat, lng });
+                }
+            };
+
+            const markerLeft = ((location.lng + 180) / 360) * 100;
+            const markerTop = ((90 - location.lat) / 180) * 100;
+
+            return (
+                <div ref={containerRef} className="relative w-full h-full bg-black overflow-hidden group cursor-crosshair flex items-center justify-center border-b-2 border-red-900">
+                    <img 
+                        ref={mapRef}
+                        src={MAP_IMAGE_URL} 
+                        alt="World Map" 
+                        className="max-w-full max-h-full object-contain opacity-50 mix-blend-screen filter sepia-[100%] hue-rotate-[-50deg] saturate-[300%] contrast-[1.2]"
+                        onClick={handleMapClick}
+                    />
+                    
+                    <div className="absolute w-full h-full pointer-events-none top-0 left-0">
+                         <div 
+                            className="absolute w-4 h-4 -ml-2 -mt-2 transition-all duration-300"
+                            style={{ left: `${markerLeft}%`, top: `${markerTop}%` }}
+                         >
+                            <Target className="w-full h-full text-red-500 animate-ping absolute opacity-75" />
+                            <Target className="w-full h-full text-yellow-500 relative" />
+                         </div>
+                    </div>
+
+                    <div className="absolute inset-0 pointer-events-none bg-[linear-gradient(rgba(220,38,38,0.1)_1px,transparent_1px),linear-gradient(90deg,rgba(220,38,38,0.1)_1px,transparent_1px)] bg-[length:40px_40px]"></div>
+                </div>
+            );
+        };
+
+        // --- Image Inspector Component ---
+        const ImageInspector = ({ image, onClose, onGenerateMore, isGeneratingMore }) => {
+            if (!image) return null;
+            return (
+                <div className="fixed inset-0 z-50 bg-black/95 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in duration-300">
+                    <div className="w-full max-w-6xl h-[90vh] flex flex-col gap-4 relative">
+                        <button 
+                            onClick={onClose}
+                            className="absolute top-0 right-0 z-50 p-2 text-red-500 hover:text-white bg-black/50 rounded-full"
+                        >
+                            <X className="w-8 h-8" />
+                        </button>
+                        
+                        <div className="flex-1 relative border-2 border-red-600 rounded-lg overflow-hidden bg-black shadow-[0_0_50px_rgba(220,38,38,0.3)]">
+                            <img src={image.imageUrl} className="w-full h-full object-contain" alt="Inspection" />
+                            <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/90 to-transparent p-6 text-white">
+                                <h2 className="text-2xl font-bold text-yellow-500 mb-1">{image.year} // {image.resolvedLocation}</h2>
+                                <p className="text-gray-300 max-w-3xl text-sm md:text-base leading-relaxed">{image.narrative}</p>
+                            </div>
+                        </div>
+
+                        <div className="h-16 flex items-center justify-center gap-4">
+                           <button 
+                             onClick={() => onGenerateMore(image)}
+                             disabled={isGeneratingMore}
+                             className={`flex items-center gap-2 px-6 py-3 font-bold uppercase tracking-widest rounded shadow-lg transition-all ${isGeneratingMore ? 'bg-neutral-800 text-neutral-500 cursor-not-allowed' : 'bg-red-600 hover:bg-red-500 text-white'}`}
+                           >
+                             {isGeneratingMore ? <Loader2 className="w-5 h-5 animate-spin" /> : <Camera className="w-5 h-5" />}
+                             {isGeneratingMore ? "Analyzing Variance..." : "Snap Another Angle"}
+                           </button>
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        // --- Main App Component ---
+        function App() {
+            const [apiKey, setApiKey] = useState('');
+            const [location, setLocation] = useState({ lat: 48.8566, lng: 2.3522 });
+            const [year, setYear] = useState(2025);
+            const [isProcessing, setIsProcessing] = useState(false);
+            const [isGeneratingMore, setIsGeneratingMore] = useState(false);
+            const [activeTab, setActiveTab] = useState('console'); 
+            
+            const [logs, setLogs] = useState(["System initialized...", "Targeting systems online..."]);
+            const [currentResult, setCurrentResult] = useState(null);
+            const [passport, setPassport] = useState([]);
+            const [inspectingImage, setInspectingImage] = useState(null);
+            const [showEvents, setShowEvents] = useState(false);
+
+            // Helpers
+            const addLog = (msg) => setLogs(prev => [...prev.slice(-5), msg]);
+
+            const handleLocationSelect = (latlng) => {
+                setLocation(latlng);
+                addLog(`Vector Locked: ${latlng.lat.toFixed(2)}, ${latlng.lng.toFixed(2)}`);
+            };
+
+            const handleRandomEvent = () => {
+                const event = PRESETS[Math.floor(Math.random() * PRESETS.length)];
+                setLocation({ lat: event.lat, lng: event.lng });
+                setYear(event.year);
+                addLog(`Preset Loaded: ${event.label}`);
+            };
+
+            const handleTimeport = async (overrideLat, overrideLng, overrideYear, isAdditionalAngle = false) => {
+                const isBusy = isAdditionalAngle ? isGeneratingMore : isProcessing;
+                if (isBusy) return;
+                if (!apiKey) { alert("API KEY REQUIRED"); return; }
+
+                if (isAdditionalAngle) setIsGeneratingMore(true);
+                else setIsProcessing(true);
+                
+                const targetLat = overrideLat ?? location.lat;
+                const targetLng = overrideLng ?? location.lng;
+                const targetYear = overrideYear ?? year;
+
+                if (!isAdditionalAngle) addLog(`INITIATING TIMEPORTATION: ${targetYear}...`);
+
+                try {
+                    if (!isAdditionalAngle) addLog("Calculated Trajectory... Reasoning...");
+                    
+                    const reasoningPrompt = `
+                        You are the navigation computer of Time Porter Pro.
+                        USER TARGET: Lat ${targetLat}, Lng ${targetLng}, Year ${targetYear}.
+                        TASK:
+                        1. "Snap" these coordinates to the nearest interesting, historical, or notable location. 
+                        2. Analyze the context of the year ${targetYear}.
+                        3. Write a "Timeport Log" (Narrative). Style: Historical, Anthropological, Detailed, Atmospheric.
+                        4. Write a "Visual Prompt" for an AI image generator. It must MATCH the narrative exactly.
+                        OUTPUT JSON ONLY: { "resolvedLocationName": "...", "narrative": "...", "visualPrompt": "..." }
+                    `;
+
+                    const reasoningResponse = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            contents: [{ parts: [{ text: reasoningPrompt }] }],
+                            generationConfig: { responseMimeType: "application/json" }
+                        })
+                    });
+
+                    const reasoningData = await reasoningResponse.json();
+                    if (reasoningData.error) throw new Error(reasoningData.error.message);
+                    
+                    const reasoningText = reasoningData.candidates?.[0]?.content?.parts?.[0]?.text;
+                    const parsedReasoning = JSON.parse(reasoningText);
+                    const { resolvedLocationName, narrative, visualPrompt } = parsedReasoning;
+
+                    addLog(`Arrived at: ${resolvedLocationName}`);
+
+                    if (!isAdditionalAngle) addLog("Materializing visual feed...");
+                    
+                    const imageResponse = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/imagen-4.0-generate-001:predict?key=${apiKey}`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            instances: [{ prompt: visualPrompt }],
+                            parameters: { sampleCount: 1 }
+                        })
+                    });
+
+                    const imageData = await imageResponse.json();
+                    if (imageData.error) throw new Error(imageData.error.message);
+
+                    let imageUrl = null;
+                    if (imageData.predictions && imageData.predictions[0]) {
+                        imageUrl = `data:image/png;base64,${imageData.predictions[0].bytesBase64Encoded}`;
+                    }
+
+                    const resultObj = {
+                        id: Date.now(),
+                        lat: targetLat,
+                        lng: targetLng,
+                        year: targetYear,
+                        resolvedLocation: resolvedLocationName,
+                        narrative: narrative,
+                        imageUrl,
+                        timestamp: new Date().toLocaleString()
+                    };
+
+                    setCurrentResult(resultObj);
+                    setPassport(prev => [resultObj, ...prev]);
+                    
+                    if (!isAdditionalAngle) addLog("TIMEPORTATION SUCCESSFUL.");
+                    if (isAdditionalAngle) setInspectingImage(resultObj);
+
+                } catch (error) {
+                    console.error(error);
+                    addLog(`ERROR: ${error.message}`);
+                    if(error.message.includes("API key")) setApiKey(''); // Reset key if invalid
+                } finally {
+                    setIsProcessing(false);
+                    setIsGeneratingMore(false);
+                }
+            };
+
+            if (!apiKey) return <AuthModal onSave={setApiKey} />;
+
+            return (
+                <div className="min-h-screen bg-neutral-950 text-red-500 font-mono p-2 md:p-4 flex flex-col md:flex-row gap-4 overflow-hidden selection:bg-red-500 selection:text-white">
+                    
+                    <ImageInspector 
+                        image={inspectingImage} 
+                        onClose={() => setInspectingImage(null)}
+                        onGenerateMore={(img) => handleTimeport(img.lat, img.lng, img.year, true)}
+                        isGeneratingMore={isGeneratingMore}
+                    />
+
+                    <div className="w-full md:w-1/3 flex flex-col gap-3 z-10 shrink-0 h-[calc(100vh-2rem)]">
+                        <div className="border-t-4 border-red-600 bg-neutral-900 p-4 shadow-lg relative overflow-hidden">
+                            <div className="absolute top-0 right-0 p-2 opacity-10 rotate-12"><Globe className="w-24 h-24 text-red-500" /></div>
+                            <div className="flex items-center gap-3 mb-1 relative z-10">
+                                <div className="bg-red-600 text-black p-1 rounded-sm"><RotateCcw className="w-6 h-6 animate-spin-slow" /></div>
+                                <h1 className="text-2xl font-black tracking-tighter text-white italic">TIME PORTER <span className="text-red-500">PRO</span></h1>
+                            </div>
+                            <div className="text-[10px] text-red-400 font-bold tracking-[0.3em] flex justify-between uppercase">
+                                <span>v5.0.0 Global</span>
+                                <span className={isProcessing ? "animate-pulse text-yellow-400" : "text-green-500"}>{isProcessing ? "TIMEPORTING..." : "SYSTEM READY"}</span>
+                            </div>
+                        </div>
+
+                        <div className="flex border-b border-red-900">
+                            <button onClick={() => setActiveTab('console')} className={`flex-1 py-2 text-xs font-bold uppercase tracking-widest transition-colors ${activeTab === 'console' ? 'bg-red-900/30 text-white border-b-2 border-red-500' : 'text-red-700 hover:text-red-400'}`}>
+                                <span className="flex items-center justify-center gap-2"><MapIcon className="w-3 h-3"/> Console</span>
+                            </button>
+                            <button onClick={() => setActiveTab('passport')} className={`flex-1 py-2 text-xs font-bold uppercase tracking-widest transition-colors ${activeTab === 'passport' ? 'bg-red-900/30 text-white border-b-2 border-red-500' : 'text-red-700 hover:text-red-400'}`}>
+                                <span className="flex items-center justify-center gap-2"><Book className="w-3 h-3"/> Passport ({passport.length})</span>
+                            </button>
+                        </div>
+
+                        {activeTab === 'console' && (
+                            <div className="flex-1 flex flex-col gap-3 overflow-y-auto pr-1 custom-scrollbar">
+                                <div className="border border-red-900/60 bg-black/40 p-4 relative group hover:border-red-600 transition-colors">
+                                    <label className="text-[10px] text-red-400 uppercase mb-1 block font-bold">Vector Coordinates</label>
+                                    <div className="flex items-baseline gap-4">
+                                        <div className="text-2xl font-bold tracking-widest text-white">{location.lat.toFixed(4)}<span className="text-red-600 text-sm">LAT</span></div>
+                                        <div className="text-2xl font-bold tracking-widest text-white">{location.lng.toFixed(4)}<span className="text-red-600 text-sm">LNG</span></div>
+                                    </div>
+                                </div>
+
+                                <div className="border border-red-900/60 bg-black/40 p-4 hover:border-red-600 transition-colors">
+                                    <label className="text-[10px] text-red-400 uppercase mb-2 flex items-center gap-2 font-bold"><Calendar className="w-3 h-3" /> Target Epoch (Year)</label>
+                                    <div className="flex items-center justify-between gap-2 mb-4">
+                                        <button onClick={() => setYear(y => y - 100)} className="p-2 bg-red-900/20 hover:bg-red-900/50 text-xs border border-red-900">-100</button>
+                                        <input type="number" value={year} onChange={(e) => setYear(parseInt(e.target.value) || 0)} className="w-full bg-transparent border-b-2 border-red-600 text-center text-3xl font-black text-yellow-400 focus:outline-none focus:border-white transition-colors" />
+                                        <button onClick={() => setYear(y => y + 100)} className="p-2 bg-red-900/20 hover:bg-red-900/50 text-xs border border-red-900">+100</button>
+                                    </div>
+                                    <input type="range" min="-10000" max="10000" value={year} onChange={(e) => setYear(parseInt(e.target.value))} className="w-full h-1 bg-red-900/50 rounded-lg appearance-none cursor-pointer accent-yellow-500" />
+                                </div>
+
+                                <div className="border border-red-900/60 bg-black/40 p-2">
+                                    <button onClick={() => setShowEvents(!showEvents)} className="w-full flex items-center justify-between px-3 py-2 bg-red-900/10 hover:bg-red-900/30 transition-all text-xs font-bold uppercase tracking-wide">
+                                        <span className="flex items-center gap-2"><Zap className="w-3 h-3" /> Notable Events ({PRESETS.length})</span>
+                                        <span>{showEvents ? <ChevronUp className="w-3 h-3"/> : <ChevronDown className="w-3 h-3"/>}</span>
+                                    </button>
+                                    {showEvents && (
+                                        <div className="grid grid-cols-1 gap-1 mt-2 max-h-40 overflow-y-auto pr-1 custom-scrollbar">
+                                            {PRESETS.map((p, i) => (
+                                                <button key={i} onClick={() => { setLocation({ lat: p.lat, lng: p.lng }); setYear(p.year); addLog(`Loaded: ${p.label}`); }} className="text-left text-[10px] p-2 hover:bg-red-600 hover:text-white border-l-2 border-transparent hover:border-yellow-400 transition-colors flex justify-between group">
+                                                    <span className="truncate">{p.label}</span>
+                                                    <span className="opacity-50 group-hover:opacity-100 font-bold shrink-0">{p.year}</span>
+                                                </button>
+                                            ))}
+                                            <button onClick={handleRandomEvent} className="mt-1 text-center text-xs p-2 bg-yellow-500 text-black font-black uppercase hover:bg-white transition-all shadow-md flex items-center justify-center gap-2"><Sparkles className="w-3 h-3" /> Randomize Vector</button>
+                                        </div>
+                                    )}
+                                </div>
+
+                                <div className="flex-1 min-h-[100px] border border-red-900/30 bg-black p-2 font-mono text-[10px] text-red-500/80 overflow-hidden relative">
+                                    <div className="absolute top-0 right-0 p-1 opacity-50"><Terminal className="w-3 h-3" /></div>
+                                    <div className="flex flex-col justify-end h-full">
+                                        {logs.map((log, i) => (
+                                            <div key={i} className="mb-0.5 border-l-2 border-red-800 pl-2 truncate"><span className="opacity-40 text-red-700">{new Date().toLocaleTimeString()} :: </span>{log}</div>
+                                        ))}
+                                    </div>
+                                </div>
+
+                                <button onClick={() => handleTimeport()} disabled={isProcessing} className={`py-4 text-xl font-black tracking-[0.2em] uppercase border-b-4 transition-all active:border-b-0 active:translate-y-1 ${isProcessing ? 'bg-neutral-800 border-neutral-700 text-neutral-500 cursor-not-allowed' : 'bg-red-600 border-red-800 text-white hover:bg-red-500 hover:shadow-[0_0_30px_rgba(220,38,38,0.5)]'}`}>
+                                    {isProcessing ? 'Timeporting...' : 'Engage Timeportation'}
+                                </button>
+                            </div>
+                        )}
+
+                        {activeTab === 'passport' && (
+                            <div className="flex-1 overflow-y-auto custom-scrollbar p-1">
+                                {passport.length === 0 ? (
+                                    <div className="h-full flex flex-col items-center justify-center text-red-800 opacity-50"><Book className="w-12 h-12 mb-2" /><p className="text-xs uppercase tracking-widest">No stamps collected</p></div>
+                                ) : (
+                                    <div className="grid grid-cols-2 gap-2">
+                                        {passport.map((stamp) => (
+                                            <div key={stamp.id} onClick={() => { setCurrentResult(stamp); setActiveTab('console'); }} className="relative aspect-square border border-red-900 bg-neutral-900 hover:border-yellow-500 cursor-pointer group overflow-hidden">
+                                                {stamp.imageUrl && <img src={stamp.imageUrl} className="w-full h-full object-cover opacity-60 group-hover:opacity-100 transition-opacity" alt="" />}
+                                                <div className="absolute bottom-0 left-0 right-0 p-1 bg-black/80 text-[9px] text-white truncate"><span className="text-yellow-500 font-bold">{stamp.year}</span> <br/>{stamp.resolvedLocation}</div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
+                        )}
+                    </div>
+
+                    <div className="w-full md:w-2/3 flex flex-col gap-0 h-[calc(100vh-2rem)] min-h-0 border-2 border-red-900 bg-black relative">
+                        <div className="h-1/2 relative bg-neutral-900 border-b-4 border-red-900 overflow-hidden">
+                            <TacticalMap location={location} onLocationSelect={handleLocationSelect} />
+                            <div className="absolute top-2 left-2 z-20 pointer-events-none bg-red-600/90 text-white p-1 text-[10px] font-bold uppercase tracking-widest shadow-lg">Targeting System</div>
+                        </div>
+
+                        <div className="h-1/2 flex relative bg-neutral-950">
+                            {!currentResult ? (
+                                <div className="w-full h-full flex items-center justify-center text-red-900/30 flex-col gap-4"><Globe className="w-32 h-32 animate-pulse" /><div className="text-sm font-bold tracking-[0.5em] uppercase">Awaiting Input</div></div>
+                            ) : (
+                                <>
+                                    <div className="w-1/2 h-full relative group cursor-zoom-in border-r border-red-900" onClick={() => setInspectingImage(currentResult)}>
+                                        <img src={currentResult.imageUrl} className="w-full h-full object-cover" alt="View" />
+                                        <div className="absolute inset-0 bg-red-500/0 group-hover:bg-red-500/10 transition-colors flex items-center justify-center opacity-0 group-hover:opacity-100">
+                                            <span className="bg-black/80 text-white text-xs px-3 py-1 rounded-full uppercase font-bold tracking-widest flex items-center gap-2"><Camera className="w-3 h-3" /> Inspect</span>
+                                        </div>
+                                        <div className="absolute top-2 right-2 bg-yellow-500 text-black text-xs font-black px-2 py-1 shadow-lg">{currentResult.year}</div>
+                                    </div>
+                                    <div className="w-1/2 h-full overflow-y-auto custom-scrollbar p-6 bg-neutral-900">
+                                        <div className="mb-4 border-b border-red-900 pb-2">
+                                            <h2 className="text-xl font-black text-white uppercase tracking-tight">Timeport Log</h2>
+                                            <div className="text-[10px] text-red-500 font-mono mt-1">{currentResult.lat.toFixed(2)} // {currentResult.lng.toFixed(2)}</div>
+                                            <div className="text-xs text-yellow-500 font-bold mt-1">{currentResult.resolvedLocation}</div>
+                                        </div>
+                                        <p className="text-sm text-red-100/80 leading-relaxed font-sans border-l-2 border-yellow-500 pl-4 whitespace-pre-wrap">{currentResult.narrative}</p>
+                                    </div>
+                                </>
+                            )}
+                        </div>
+                    </div>
+                    
+                    <div className="pointer-events-none fixed inset-0 bg-[linear-gradient(rgba(18,16,16,0)_50%,rgba(0,0,0,0.25)_50%),linear-gradient(90deg,rgba(255,0,0,0.06),rgba(0,255,0,0.02),rgba(0,0,255,0.06))] z-50 bg-[length:100%_2px,3px_100%] pointer-events-none opacity-20 mix-blend-overlay"></div>
+                </div>
+            );
+        }
+
+        const root = createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
